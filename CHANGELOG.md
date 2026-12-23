@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5 — 2026-12-23
+
+- Settings: "Choose from available models…" and "Choose from the efforts the model supports…" links open a picker filled from Codex, since VS Code settings cannot show a dynamic dropdown. Also available as commands.
+- Default Mode shows readable labels (Default permissions, Read only, Agent, Full access).
+- The chosen value shows in the Settings editor right away instead of after the field loses focus.
+
 ## 0.2.4 — 2026-12-23
 
 - New settings `codexTabs.defaultModel` and `codexTabs.defaultEffort` choose the model and reasoning effort for new chat tabs; a model or effort that Codex does not offer is reported in the tab and ignored.

@@ -681,6 +681,47 @@ export function activate(ctx: vscode.ExtensionContext): void {
     }),
     vscode.commands.registerCommand('codexTabs.signIn', () => c.login('chatgpt')),
     vscode.commands.registerCommand('codexTabs.installCli', () => c.installCli()),
+    vscode.commands.registerCommand('codexTabs.chooseDefaultModel', async () => {
+      const models = await c.models().catch((e: Error) => {
+        void vscode.window.showErrorMessage(`Could not load models from Codex: ${e.message}`);
+        return undefined;
+      });
+      if (!models) {
+        return;
+      }
+      const current = cfg().get<string>('defaultModel', '');
+      const def = models.find((m) => m.isDefault);
+      const items: (vscode.QuickPickItem & { id: string })[] = [
+        { id: '', label: 'Codex default', description: def ? `${def.displayName} · from ~/.codex/config.toml` : 'from ~/.codex/config.toml' },
+        ...models.map((m) => ({ id: m.id, label: m.displayName, description: m.id, detail: m.description || undefined })),
+      ].map((i) => ({ ...i, label: (i.id === current ? '$(check) ' : '') + i.label }));
+      const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Model for new Codex tabs', matchOnDescription: true });
+      if (!pick) {
+        return;
+      }
+      await updateSetting('defaultModel', pick.id);
+      const effort = cfg().get<string>('defaultEffort', '');
+      const chosen = models.find((m) => m.id === pick.id) ?? def;
+      if (effort && chosen && chosen.efforts.length && !chosen.efforts.includes(effort)) {
+        await updateSetting('defaultEffort', '');
+        void vscode.window.showInformationMessage(`${chosen.displayName} does not support "${effort}" reasoning; the default effort was reset.`);
+      }
+    }),
+    vscode.commands.registerCommand('codexTabs.chooseDefaultEffort', async () => {
+      const models = await c.models().catch(() => [] as ModelInfo[]);
+      const modelId = cfg().get<string>('defaultModel', '');
+      const model = models.find((m) => m.id === modelId) ?? models.find((m) => m.isDefault);
+      const efforts = model?.efforts.length ? model.efforts : ['low', 'medium', 'high', 'xhigh', 'max'];
+      const current = cfg().get<string>('defaultEffort', '');
+      const items: (vscode.QuickPickItem & { id: string })[] = [
+        { id: '', label: 'Model default', description: model?.defaultEffort ? model.defaultEffort : undefined },
+        ...efforts.map((e) => ({ id: e, label: e })),
+      ].map((i) => ({ ...i, label: (i.id === current ? '$(check) ' : '') + i.label }));
+      const pick = await vscode.window.showQuickPick(items, { placeHolder: `Reasoning effort for new Codex tabs${model ? ` (${model.displayName})` : ''}` });
+      if (pick) {
+        await updateSetting('defaultEffort', pick.id);
+      }
+    }),
     vscode.commands.registerCommand('codexTabs.showLog', () => output.show()),
     vscode.commands.registerCommand('codexTabs.newTerminalSession', async () => {
       const loc = await resolveCodex(cfg().get<string>('codexPath', 'codex'));
@@ -713,6 +754,28 @@ export function activate(ctx: vscode.ExtensionContext): void {
       }
     }),
   );
+}
+
+/** Write a codexTabs setting where it is currently defined (workspace if set there, otherwise user). */
+async function updateSetting(key: string, value: string): Promise<void> {
+  const inspect = cfg().inspect(key);
+  const target = inspect?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+  await cfg().update(key, value || undefined, target);
+  await refreshSettingsEditor();
+}
+
+/**
+ * The Settings editor does not redraw the setting row that has focus, and after a picker closes the focus
+ * is back on the row we were opened from. Blur it (focus the search box, then the list) so the new value shows.
+ */
+async function refreshSettingsEditor(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 50));
+  try {
+    await vscode.commands.executeCommand('settings.action.search');
+    await vscode.commands.executeCommand('settings.action.focusSettingsList');
+  } catch {
+    // The Settings editor is not open (the picker was run from the Command Palette).
+  }
 }
 
 export function deactivate(): void {

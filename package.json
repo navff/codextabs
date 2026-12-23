@@ -2,7 +2,7 @@
   "name": "codextabs",
   "displayName": "CodexTabs",
   "description": "Chat with OpenAI Codex in editor tabs: several parallel sessions, a clean chat UI with streaming answers, diffs and approvals, and a session manager with one-click resume.",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "publisher": "navff",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -146,6 +146,18 @@
         "title": "Install Codex CLI",
         "category": "CodexTabs",
         "icon": "$(cloud-download)"
+      },
+      {
+        "command": "codexTabs.chooseDefaultModel",
+        "title": "Choose Default Model for New Tabs",
+        "category": "CodexTabs",
+        "icon": "$(symbol-class)"
+      },
+      {
+        "command": "codexTabs.chooseDefaultEffort",
+        "title": "Choose Default Reasoning Effort for New Tabs",
+        "category": "CodexTabs",
+        "icon": "$(lightbulb)"
       }
     ],
     "menus": {
@@ -315,7 +327,13 @@
             "Codex runs everything without asking (no sandbox)"
           ],
           "default": "default",
-          "description": "Permission mode for new chat tabs: default (from ~/.codex/config.toml), readOnly, auto (Agent) or full (Full access). Each tab can still switch in the input toolbar."
+          "description": "Permission mode for new chat tabs. Each tab can still switch in the input toolbar.",
+          "enumItemLabels": [
+            "Default permissions",
+            "Read only",
+            "Agent",
+            "Full access"
+          ]
         },
         "codexTabs.defaultModel": {
           "type": "string",
@@ -325,7 +343,7 @@
             "gpt-6.3-astra",
             "gpt-6-luna"
           ],
-          "markdownDescription": "Model for new chat tabs, by its Codex id (for example `gpt-6.2-sol`). Empty means the Codex default from `~/.codex/config.toml`. The model picker in the input toolbar lists the available models; each tab can still switch."
+          "markdownDescription": "Model for new chat tabs, by its Codex id (for example `gpt-6.2-sol`). Empty means the Codex default from `~/.codex/config.toml`.\n\n[Choose from available models…](command:codexTabs.chooseDefaultModel)"
         },
         "codexTabs.defaultEffort": {
           "type": "string",
@@ -337,7 +355,7 @@
             "xhigh",
             "max"
           ],
-          "markdownDescription": "Reasoning effort for new chat tabs (for example `medium` or `high`). Empty means the model's default."
+          "markdownDescription": "Reasoning effort for new chat tabs (for example `medium` or `high`). Empty means the model's default.\n\n[Choose from the efforts the model supports…](command:codexTabs.chooseDefaultEffort)"
         }
       }
     }

@@ -67,6 +67,8 @@ If Codex lives somewhere else, set `codexTabs.codexPath` to the full path of the
 | `CodexTabs: New Codex Session in Terminal (TUI)` | Classic terminal UI in a tab |
 | `CodexTabs: Sign In to Codex` | Sign in with ChatGPT |
 | `CodexTabs: Install Codex CLI` | Run `npm install -g @openai/codex` and pick it up |
+| `CodexTabs: Choose Default Model for New Tabs` | Pick the default model from the models Codex offers |
+| `CodexTabs: Choose Default Reasoning Effort for New Tabs` | Pick the default reasoning effort |
 | `CodexTabs: Show Log` | Codex app-server log |
 
 ## Settings
