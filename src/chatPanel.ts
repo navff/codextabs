@@ -78,7 +78,10 @@ export class ChatSession implements vscode.Disposable {
   ) {
     this.threadId = threadId;
     this.title = title ?? 'New Codex session';
-    this.mode = vscode.workspace.getConfiguration('codexTabs').get<Mode>('defaultMode', 'default');
+    const config = vscode.workspace.getConfiguration('codexTabs');
+    this.mode = config.get<Mode>('defaultMode', 'default');
+    this.model = config.get<string>('defaultModel', '').trim() || undefined;
+    this.effort = config.get<string>('defaultEffort', '').trim() || undefined;
 
     panel.iconPath = vscode.Uri.joinPath(host.extensionUri, 'media', 'codex.svg');
     panel.webview.options = {
@@ -200,6 +203,7 @@ export class ChatSession implements vscode.Disposable {
       return [] as ModelInfo[];
     });
     const auth = cliOk ? await this.host.auth().catch(() => ({ signedIn: true })) : { signedIn: true };
+    this.checkDefaults(models);
     void this.panel.webview.postMessage({
       type: 'init',
       threadId: this.threadId,
@@ -229,6 +233,23 @@ export class ChatSession implements vscode.Disposable {
 
   postCli(state: { missing: boolean; message: string }): void {
     this.post({ type: 'cli', ...state });
+  }
+
+  /** Drop a configured model or effort that this Codex does not offer, and say so. */
+  private checkDefaults(models: ModelInfo[]): void {
+    if (!models.length) {
+      return;
+    }
+    const warn = (message: string) => this.post({ type: 'event', method: 'warning', params: { threadId: this.threadId ?? null, message } });
+    if (this.model && !models.some((m) => m.id === this.model)) {
+      warn(`Model "${this.model}" from the codexTabs.defaultModel setting is not available. Using the Codex default model. Available: ${models.map((m) => m.id).join(', ')}.`);
+      this.model = undefined;
+    }
+    const model = models.find((m) => m.id === this.model) ?? models.find((m) => m.isDefault);
+    if (this.effort && model && model.efforts.length && !model.efforts.includes(this.effort)) {
+      warn(`Reasoning effort "${this.effort}" from the codexTabs.defaultEffort setting is not supported by ${model.displayName}. Supported: ${model.efforts.join(', ')}.`);
+      this.effort = undefined;
+    }
   }
 
   private async loadHistory(): Promise<void> {

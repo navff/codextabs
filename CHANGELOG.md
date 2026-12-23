@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4 — 2026-12-23
+
+- New settings `codexTabs.defaultModel` and `codexTabs.defaultEffort` choose the model and reasoning effort for new chat tabs; a model or effort that Codex does not offer is reported in the tab and ignored.
+
 ## 0.2.3 — 2026-12-23
 
 - New icon: a `>_` prompt in a circle instead of a folder.

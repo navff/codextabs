@@ -39,6 +39,13 @@ echo 'export PATH="$(npm prefix -g)/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
 
 If Codex lives somewhere else, set `codexTabs.codexPath` to the full path of the executable.
 
+### Example: Sol in Full access for every new tab
+
+```json
+"codexTabs.defaultModel": "gpt-6.2-sol",
+"codexTabs.defaultMode": "full"
+```
+
 ## Permission modes
 
 | Mode | What Codex may do |
@@ -67,7 +74,9 @@ If Codex lives somewhere else, set `codexTabs.codexPath` to the full path of the
 | Setting | Default | Description |
 | --- | --- | --- |
 | `codexTabs.codexPath` | `codex` | Command or full path of the Codex CLI. With the default, CodexTabs also searches npm's global folder and other common install locations |
-| `codexTabs.defaultMode` | `default` | Permission mode for new tabs |
+| `codexTabs.defaultMode` | `default` | Permission mode for new tabs: `default`, `readOnly`, `auto` (Agent) or `full` (Full access) |
+| `codexTabs.defaultModel` | `""` | Model for new tabs by Codex id, e.g. `gpt-6.2-sol`; empty = Codex default |
+| `codexTabs.defaultEffort` | `""` | Reasoning effort for new tabs, e.g. `high`; empty = the model's default |
 | `codexTabs.openBeside` | `false` | Open new tabs in a split |
 | `codexTabs.historyLimit` | `30` | How many past conversations to list |
 | `codexTabs.historyAllProjects` | `false` | List conversations from all projects |
