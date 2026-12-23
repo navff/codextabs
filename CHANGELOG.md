@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3 — 2026-12-23
+
+- New icon: a `>_` prompt in a circle instead of a folder.
+
 ## 0.2.2 — 2026-12-23
 
 - Warnings are now one compact line with a "Details" fold-out instead of a wall of yellow text; HTML error pages from proxies are stripped and the HTTP status is shown in the summary.

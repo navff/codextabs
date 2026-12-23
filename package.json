@@ -2,7 +2,7 @@
   "name": "codextabs",
   "displayName": "CodexTabs",
   "description": "Chat with OpenAI Codex in editor tabs: several parallel sessions, a clean chat UI with streaming answers, diffs and approvals, and a session manager with one-click resume.",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "publisher": "navff",
   "license": "MIT",
   "icon": "media/icon.png",
