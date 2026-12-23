@@ -1,0 +1,272 @@
+{
+  "name": "codextabs",
+  "displayName": "CodexTabs",
+  "description": "Run several parallel OpenAI Codex CLI sessions as tabs in the editor area, with a session manager and one-click resume.",
+  "version": "0.1.0",
+  "publisher": "navff",
+  "license": "MIT",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/navff/codextabs.git"
+  },
+  "bugs": {
+    "url": "https://github.com/navff/codextabs/issues"
+  },
+  "homepage": "https://github.com/navff/codextabs#readme",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "codex",
+    "openai",
+    "ai",
+    "agent",
+    "tabs",
+    "sessions",
+    "terminal"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "codexTabs",
+          "title": "CodexTabs",
+          "icon": "media/codex.svg"
+        }
+      ]
+    },
+    "views": {
+      "codexTabs": [
+        {
+          "id": "codexTabs.sessions",
+          "name": "Sessions",
+          "icon": "media/codex.svg"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "codexTabs.sessions",
+        "contents": "No Codex sessions yet.\n[$(add) New Codex Session](command:codexTabs.newSession)\n[Open Settings](command:workbench.action.openSettings?%5B%22codexTabs%22%5D)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "codexTabs.newSession",
+        "title": "New Codex Session",
+        "category": "CodexTabs",
+        "icon": "$(add)"
+      },
+      {
+        "command": "codexTabs.newSessionToSide",
+        "title": "New Codex Session to the Side",
+        "category": "CodexTabs",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "codexTabs.resumeLast",
+        "title": "Resume Last Codex Session",
+        "category": "CodexTabs",
+        "icon": "$(history)"
+      },
+      {
+        "command": "codexTabs.resumeSession",
+        "title": "Resume Codex Session",
+        "category": "CodexTabs",
+        "icon": "$(debug-continue)"
+      },
+      {
+        "command": "codexTabs.focusSession",
+        "title": "Show Session",
+        "category": "CodexTabs",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "codexTabs.renameSession",
+        "title": "Rename Session",
+        "category": "CodexTabs",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "codexTabs.closeSession",
+        "title": "Close Session",
+        "category": "CodexTabs",
+        "icon": "$(close)"
+      },
+      {
+        "command": "codexTabs.copySessionId",
+        "title": "Copy Session ID",
+        "category": "CodexTabs",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "codexTabs.refresh",
+        "title": "Refresh",
+        "category": "CodexTabs",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "codexTabs.toggleAllProjects",
+        "title": "Toggle History: This Workspace / All Projects",
+        "category": "CodexTabs",
+        "icon": "$(filter)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "codexTabs.newSession",
+          "when": "view == codexTabs.sessions",
+          "group": "navigation@1"
+        },
+        {
+          "command": "codexTabs.resumeLast",
+          "when": "view == codexTabs.sessions",
+          "group": "navigation@2"
+        },
+        {
+          "command": "codexTabs.toggleAllProjects",
+          "when": "view == codexTabs.sessions",
+          "group": "navigation@3"
+        },
+        {
+          "command": "codexTabs.refresh",
+          "when": "view == codexTabs.sessions",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "codexTabs.renameSession",
+          "when": "view == codexTabs.sessions && viewItem == activeSession",
+          "group": "inline@1"
+        },
+        {
+          "command": "codexTabs.closeSession",
+          "when": "view == codexTabs.sessions && viewItem == activeSession",
+          "group": "inline@2"
+        },
+        {
+          "command": "codexTabs.focusSession",
+          "when": "view == codexTabs.sessions && viewItem == activeSession",
+          "group": "1_session@1"
+        },
+        {
+          "command": "codexTabs.renameSession",
+          "when": "view == codexTabs.sessions && viewItem == activeSession",
+          "group": "1_session@2"
+        },
+        {
+          "command": "codexTabs.closeSession",
+          "when": "view == codexTabs.sessions && viewItem == activeSession",
+          "group": "1_session@3"
+        },
+        {
+          "command": "codexTabs.resumeSession",
+          "when": "view == codexTabs.sessions && viewItem == historySession",
+          "group": "inline@1"
+        },
+        {
+          "command": "codexTabs.resumeSession",
+          "when": "view == codexTabs.sessions && viewItem == historySession",
+          "group": "1_session@1"
+        },
+        {
+          "command": "codexTabs.copySessionId",
+          "when": "view == codexTabs.sessions && viewItem == historySession",
+          "group": "1_session@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "codexTabs.newSession",
+          "when": "config.codexTabs.showEditorTitleButton",
+          "group": "navigation@100"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "codexTabs.focusSession",
+          "when": "false"
+        },
+        {
+          "command": "codexTabs.copySessionId",
+          "when": "false"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "codexTabs.newSession",
+        "key": "ctrl+alt+shift+c",
+        "mac": "cmd+alt+shift+c"
+      }
+    ],
+    "configuration": {
+      "title": "CodexTabs",
+      "properties": {
+        "codexTabs.codexPath": {
+          "type": "string",
+          "default": "codex",
+          "markdownDescription": "Command used to start the Codex CLI. Install it with `npm i -g @openai/codex`."
+        },
+        "codexTabs.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra arguments passed to every Codex session, e.g. `[\"--model\", \"gpt-5-codex\"]` or `[\"--full-auto\"]`."
+        },
+        "codexTabs.openBeside": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open new sessions in a new editor group beside the active one instead of as a tab in the active group."
+        },
+        "codexTabs.sessionsDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Folder with Codex session logs. Empty means `$CODEX_HOME/sessions` or `~/.codex/sessions`."
+        },
+        "codexTabs.historyLimit": {
+          "type": "number",
+          "default": 30,
+          "minimum": 0,
+          "description": "How many past sessions to show in the History section."
+        },
+        "codexTabs.historyAllProjects": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show past sessions from all projects instead of only the current workspace."
+        },
+        "codexTabs.showEditorTitleButton": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a \"New Codex Session\" button in the editor title bar."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "node ./node_modules/typescript/bin/tsc -p ./",
+    "watch": "node ./node_modules/typescript/bin/tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/*.test.js",
+    "package": "node ./node_modules/@vscode/vsce/vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.0",
+    "typescript": "^5.6.0"
+  }
+}
