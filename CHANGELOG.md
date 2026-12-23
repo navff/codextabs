@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6 — 2026-12-23
+
+- New setting `codexTabs.hiddenConfigWarnings` hides warnings about chosen config keys. By default it hides the false "unrecognized setting" warning for `computer_use.windows.always_allowed_app_ids`, which the ChatGPT desktop app writes on Windows ([openai/codex#49484](https://github.com/openai/codex/issues/49484)). Config warnings also get a "Don't show again" link.
+- Commands are shown the way the agent wrote them: `powershell.exe -Command`, `cmd /c` and `bash -lc` wrappers, quoting artefacts and `$env:…=…;` preambles are removed; the full original command is in the tooltip.
+- PowerShell steps get the same friendly titles as shell ones: Get-Content → Read, Get-ChildItem → Listed, Select-String → Searched.
+- Paths inside the workspace are shown relative to it on Windows too.
+
 ## 0.2.5 — 2026-12-23
 
 - Settings: "Choose from available models…" and "Choose from the efforts the model supports…" links open a picker filled from Codex, since VS Code settings cannot show a dynamic dropdown. Also available as commands.

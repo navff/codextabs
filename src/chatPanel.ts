@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AppServer, ServerNotification, ServerRequest } from './appServer';
 import { makeTitle } from './history';
+import { isHiddenWarning } from './warnings';
 
 export type Mode = 'default' | 'readOnly' | 'auto' | 'full';
 
@@ -180,6 +181,15 @@ export class ChatSession implements vscode.Disposable {
         return;
       case 'pickImages':
         return this.pickImages();
+      case 'hideWarning': {
+        const keys: string[] = Array.isArray(m.keys) ? m.keys.filter((k: unknown) => typeof k === 'string') : [];
+        if (keys.length) {
+          const config = vscode.workspace.getConfiguration('codexTabs');
+          const current = config.get<string[]>('hiddenConfigWarnings', []);
+          await config.update('hiddenConfigWarnings', [...new Set([...current, ...keys])], vscode.ConfigurationTarget.Global);
+        }
+        return;
+      }
       case 'installCli':
         this.host.installCli();
         return;
@@ -389,6 +399,10 @@ export class ChatSession implements vscode.Disposable {
   // ---------------------------------------------------------------- server traffic
 
   handleNotification(n: ServerNotification): void {
+    const hidden = vscode.workspace.getConfiguration('codexTabs').get<string[]>('hiddenConfigWarnings', []);
+    if (isHiddenWarning(n.method, n.params, hidden)) {
+      return;
+    }
     switch (n.method) {
       case 'turn/started':
         this.setBusy(true, n.params.turn?.id);

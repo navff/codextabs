@@ -57,10 +57,13 @@
   function relPath(p) {
     if (!p) return '';
     const cwd = state.cwd;
-    if (cwd && p.startsWith(cwd)) {
-      const rest = p.slice(cwd.length).replace(/^[\\/]/, '');
-      return rest || p;
-    }
+    if (!cwd) return p;
+    // Windows paths arrive as C:\x, C:/x or c:\x: compare them normalized.
+    const norm = (x) => (/^[a-zA-Z]:[\\/]|\\/.test(x) ? x.replace(/\\/g, '/').toLowerCase() : x);
+    const base = norm(cwd).replace(/\/+$/, '');
+    const np = norm(p);
+    if (np === base) return p;
+    if (np.startsWith(base + '/')) return p.slice(base.length + 1);
     return p;
   }
 
@@ -246,6 +249,14 @@
     if (opts.icon) head.appendChild(el('span', 'notice-icon', opts.icon));
     head.appendChild(el('span', 'notice-sum', summary));
     n.appendChild(head);
+    for (const a of opts.actions || []) {
+      const link = el('span', 'notice-more notice-action', a.label);
+      link.addEventListener('click', (e) => {
+        e.stopPropagation();
+        a.onClick(n);
+      });
+      head.appendChild(link);
+    }
     if (opts.details || opts.file) {
       head.appendChild(el('span', 'notice-more', 'Details'));
       head.classList.add('clickable');
@@ -261,6 +272,13 @@
     }
     (opts.turnId || state.currentTurnEl ? turnContainer(opts.turnId) : messagesEl).appendChild(n);
     scrollDown();
+  }
+
+  /** "Don't show again" for warnings about specific config keys (saved in codexTabs.hiddenConfigWarnings). */
+  function hideActions(text) {
+    const keys = [...new Set([...String(text || '').matchAll(/`([A-Za-z_][\w-]*(?:\.[\w-]+)+)`/g)].map((m) => m[1]))];
+    if (!keys.length) return [];
+    return [{ label: "Don't show again", onClick: (node) => { post({ type: 'hideWarning', keys }); node.remove(); } }];
   }
 
   function addError(title, details, turnId) {
@@ -325,10 +343,107 @@
     return io;
   }
 
+  /** Split a POSIX-quoted command line (how Codex joins argv) into words. Returns null if it does not parse. */
+  function shellSplit(line) {
+    const words = [];
+    let cur = '';
+    let has = false;
+    let i = 0;
+    while (i < line.length) {
+      const ch = line[i];
+      if (ch === "'") {
+        const end = line.indexOf("'", i + 1);
+        if (end < 0) return null;
+        cur += line.slice(i + 1, end);
+        has = true;
+        i = end + 1;
+      } else if (ch === '"') {
+        i++;
+        while (i < line.length && line[i] !== '"') {
+          if (line[i] === '\\' && i + 1 < line.length && '\\"$`\n'.includes(line[i + 1])) i++;
+          cur += line[i++];
+        }
+        if (i >= line.length) return null;
+        has = true;
+        i++;
+      } else if (ch === '\\' && i + 1 < line.length) {
+        cur += line[i + 1];
+        has = true;
+        i += 2;
+      } else if (/\s/.test(ch)) {
+        if (has) words.push(cur);
+        cur = '';
+        has = false;
+        i++;
+      } else {
+        cur += ch;
+        has = true;
+        i++;
+      }
+    }
+    if (has) words.push(cur);
+    return words;
+  }
+
+  /** The command the agent actually meant, without shell wrappers and environment preambles. */
   function cleanCommand(cmd) {
-    if (Array.isArray(cmd)) cmd = cmd.join(' ');
-    const m = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh\s+-l?c\s+(['"])([\s\S]*)\1$/.exec(String(cmd || '').trim());
-    return m ? m[2] : String(cmd || '');
+    const raw = Array.isArray(cmd) ? cmd.join(' ') : String(cmd || '').trim();
+    const argv = Array.isArray(cmd) ? cmd.map(String) : shellSplit(raw);
+    if (!argv || !argv.length) return raw;
+    const exe = basename(argv[0]).toLowerCase().replace(/\.exe$/, '');
+    let script = null;
+    if (/^(ba|z|da)?sh$/.test(exe)) {
+      const i = argv.findIndex((a, k) => k > 0 && /^-[a-z]*c$/.test(a));
+      if (i > 0 && argv[i + 1] !== undefined) script = argv.slice(i + 1).join(' ');
+    } else if (exe === 'powershell' || exe === 'pwsh') {
+      const i = argv.findIndex((a, k) => k > 0 && /^-(c|command)$/i.test(a));
+      if (i > 0 && argv[i + 1] !== undefined) script = argv.slice(i + 1).join(' ');
+    } else if (exe === 'cmd') {
+      const i = argv.findIndex((a, k) => k > 0 && /^\/[ck]$/i.test(a));
+      if (i > 0) script = argv.slice(i + 1).join(' ');
+    }
+    if (script === null) return Array.isArray(cmd) ? raw : argv.length === 1 ? argv[0] : raw;
+    // Drop `$env:NAME='x';` / `set NAME=x &&` / `export NAME=x;` preambles that are only noise in a summary.
+    return script
+      .replace(/^(\s*\$env:\w+\s*=\s*('[^']*'|"[^"]*"|[^;]*);)+\s*/i, '')
+      .replace(/^(\s*set\s+"?\w+=[^&]*&&)+\s*/i, '')
+      .replace(/^(\s*export\s+\w+=('[^']*'|"[^"]*"|\S*)\s*[;&]+)+\s*/, '')
+      .trim();
+  }
+
+  /** Friendly title for common PowerShell commands, which Codex does not classify. */
+  function guessAction(script) {
+    const first = script.split(/\s*(?:;|\|\||&&|\|)\s*/)[0];
+    // PowerShell/cmd words: quotes group, backslashes are literal (Windows paths).
+    const words = [];
+    first.replace(/'([^']*)'|"([^"]*)"|(\S+)/g, (_m, a, b, c) => {
+      words.push(a !== undefined ? a : b !== undefined ? b : c);
+      return '';
+    });
+    if (!words.length) return null;
+    const verb = words[0].toLowerCase();
+    const pathArg = () => {
+      for (let i = 1; i < words.length; i++) {
+        if (/^-(literalpath|path|filepath)$/i.test(words[i])) return words[i + 1];
+      }
+      return words.slice(1).find((w) => !w.startsWith('-') && !/^\/[a-z?]$/i.test(w) && !/^\d+$/.test(w));
+    };
+    if (/^(get-content|gc|cat|type)$/.test(verb)) {
+      const p = pathArg();
+      return p ? { title: 'Read', detail: relPath(p) } : null;
+    }
+    if (/^(get-childitem|gci|dir|ls)$/.test(verb)) {
+      return { title: 'Listed', detail: relPath(pathArg() || '.') };
+    }
+    if (/^(select-string|sls|rg|findstr|grep)$/.test(verb)) {
+      let pattern = null;
+      for (let i = 1; i < words.length; i++) {
+        if (/^-(pattern|e)$/i.test(words[i])) pattern = words[i + 1];
+      }
+      pattern = pattern || words.slice(1).find((w) => !w.startsWith('-'));
+      return pattern ? { title: 'Searched', detail: '“' + pattern + '”' } : null;
+    }
+    return null;
   }
 
   function diffStats(change) {
@@ -469,9 +584,16 @@
           } else if (actions.length === 1 && actions[0].type === 'listFiles') {
             title = 'Listed';
             detail = relPath(actions[0].path) || '.';
+          } else {
+            const guess = guessAction(cmd);
+            if (guess) {
+              title = guess.title;
+              detail = guess.detail;
+            }
           }
           s.title.textContent = title;
           s.detail.textContent = detail;
+          s.head.title = String(it.command || '');
           const bits = [];
           if (it.exitCode !== null && it.exitCode !== undefined && it.exitCode !== 0) bits.push('exit ' + it.exitCode);
           if (it.durationMs) bits.push(fmtDuration(it.durationMs));
@@ -860,7 +982,7 @@
       case 'warning':
       case 'guardianWarning': {
         const s = summarize(p.message, 'Warning');
-        addNotice(s.summary, { cls: 'warn', icon: '⚠', details: s.details, turnId: p.turnId });
+        addNotice(s.summary, { cls: 'warn', icon: '⚠', details: s.details, turnId: p.turnId, actions: hideActions(p.message) });
         break;
       }
       case 'configWarning':
@@ -875,6 +997,7 @@
           file: p.path ? p.path + (line ? ':' + line : '') : undefined,
           fileLabel: p.path ? 'Open ' + basename(p.path) + (line ? ':' + line : '') : undefined,
           turnId: p.turnId,
+          actions: hideActions([p.summary, p.details].join('\n')),
         });
         break;
       }

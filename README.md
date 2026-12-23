@@ -82,6 +82,7 @@ If Codex lives somewhere else, set `codexTabs.codexPath` to the full path of the
 | `codexTabs.openBeside` | `false` | Open new tabs in a split |
 | `codexTabs.historyLimit` | `30` | How many past conversations to list |
 | `codexTabs.historyAllProjects` | `false` | List conversations from all projects |
+| `codexTabs.hiddenConfigWarnings` | `["computer_use.windows.always_allowed_app_ids"]` | Config keys whose "unrecognized setting" warnings are hidden; the default is a known false warning ([openai/codex#49484](https://github.com/openai/codex/issues/49484)) |
 | `codexTabs.extraArgs` | `[]` | Extra arguments for terminal (TUI) sessions |
 | `codexTabs.sessionsDir` | `""` | Session logs folder, used only if the app-server cannot list sessions |
 | `codexTabs.showEditorTitleButton` | `true` | "New Codex Session" button in the editor title bar |

@@ -2,7 +2,7 @@
   "name": "codextabs",
   "displayName": "CodexTabs",
   "description": "Chat with OpenAI Codex in editor tabs: several parallel sessions, a clean chat UI with streaming answers, diffs and approvals, and a session manager with one-click resume.",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "publisher": "navff",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -356,6 +356,16 @@
             "max"
           ],
           "markdownDescription": "Reasoning effort for new chat tabs (for example `medium` or `high`). Empty means the model's default.\n\n[Choose from the efforts the model supports…](command:codexTabs.chooseDefaultEffort)"
+        },
+        "codexTabs.hiddenConfigWarnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "computer_use.windows.always_allowed_app_ids"
+          ],
+          "markdownDescription": "Config keys whose \"unrecognized/ignored setting\" warnings are not shown in chat tabs. A warning is hidden only when every key it mentions is in this list. The default hides `computer_use.windows.always_allowed_app_ids`, which the ChatGPT desktop app writes on Windows but Codex wrongly reports as unrecognized ([openai/codex#49484](https://github.com/openai/codex/issues/49484)). Remove it from the list to see the warning again."
         }
       }
     }
