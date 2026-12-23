@@ -1,8 +1,8 @@
 {
   "name": "codextabs",
   "displayName": "CodexTabs",
-  "description": "Run several parallel OpenAI Codex CLI sessions as tabs in the editor area, with a session manager and one-click resume.",
-  "version": "0.1.0",
+  "description": "Chat with OpenAI Codex in editor tabs: several parallel sessions, a clean chat UI with streaming answers, diffs and approvals, and a session manager with one-click resume.",
+  "version": "0.2.0",
   "publisher": "navff",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -22,17 +22,20 @@
     "Other"
   ],
   "keywords": [
+    "agent",
+    "ai",
+    "chat",
+    "chatgpt",
     "codex",
     "openai",
-    "ai",
-    "agent",
-    "tabs",
     "sessions",
+    "tabs",
     "terminal"
   ],
   "main": "./out/extension.js",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onWebviewPanel:codexTabs.chat"
   ],
   "contributes": {
     "viewsContainers": {
@@ -103,12 +106,6 @@
         "icon": "$(close)"
       },
       {
-        "command": "codexTabs.copySessionId",
-        "title": "Copy Session ID",
-        "category": "CodexTabs",
-        "icon": "$(copy)"
-      },
-      {
         "command": "codexTabs.refresh",
         "title": "Refresh",
         "category": "CodexTabs",
@@ -119,6 +116,30 @@
         "title": "Toggle History: This Workspace / All Projects",
         "category": "CodexTabs",
         "icon": "$(filter)"
+      },
+      {
+        "command": "codexTabs.copySessionId",
+        "title": "Copy Session ID",
+        "category": "CodexTabs",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "codexTabs.newTerminalSession",
+        "title": "New Codex Session in Terminal (TUI)",
+        "category": "CodexTabs",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "codexTabs.signIn",
+        "title": "Sign In to Codex",
+        "category": "CodexTabs",
+        "icon": "$(account)"
+      },
+      {
+        "command": "codexTabs.showLog",
+        "title": "Show Log",
+        "category": "CodexTabs",
+        "icon": "$(output)"
       }
     ],
     "menus": {
@@ -142,6 +163,21 @@
           "command": "codexTabs.refresh",
           "when": "view == codexTabs.sessions",
           "group": "navigation@4"
+        },
+        {
+          "command": "codexTabs.newTerminalSession",
+          "when": "view == codexTabs.sessions",
+          "group": "more@1"
+        },
+        {
+          "command": "codexTabs.signIn",
+          "when": "view == codexTabs.sessions",
+          "group": "more@2"
+        },
+        {
+          "command": "codexTabs.showLog",
+          "when": "view == codexTabs.sessions",
+          "group": "more@3"
         }
       ],
       "view/item/context": [
@@ -184,6 +220,11 @@
           "command": "codexTabs.copySessionId",
           "when": "view == codexTabs.sessions && viewItem == historySession",
           "group": "1_session@2"
+        },
+        {
+          "command": "codexTabs.copySessionId",
+          "when": "view == codexTabs.sessions && viewItem == activeSession",
+          "group": "1_session@4"
         }
       ],
       "editor/title": [
@@ -225,7 +266,7 @@
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Extra arguments passed to every Codex session, e.g. `[\"--model\", \"gpt-5-codex\"]` or `[\"--full-auto\"]`."
+          "markdownDescription": "Extra arguments for sessions opened with **New Codex Session in Terminal (TUI)**, e.g. `[\"--model\", \"gpt-5-codex\"]`."
         },
         "codexTabs.openBeside": {
           "type": "boolean",
@@ -235,7 +276,7 @@
         "codexTabs.sessionsDir": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Folder with Codex session logs. Empty means `$CODEX_HOME/sessions` or `~/.codex/sessions`."
+          "markdownDescription": "Folder with Codex session logs, used only when the Codex app-server cannot list sessions. Empty means `$CODEX_HOME/sessions` or `~/.codex/sessions`."
         },
         "codexTabs.historyLimit": {
           "type": "number",
@@ -252,6 +293,23 @@
           "type": "boolean",
           "default": true,
           "description": "Show a \"New Codex Session\" button in the editor title bar."
+        },
+        "codexTabs.defaultMode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "readOnly",
+            "auto",
+            "full"
+          ],
+          "enumDescriptions": [
+            "Use approval and sandbox settings from ~/.codex/config.toml",
+            "Codex may read files but asks before any change",
+            "Codex edits files in the workspace and asks before going outside it",
+            "Codex runs everything without asking (no sandbox)"
+          ],
+          "default": "default",
+          "description": "Permission mode for new chat tabs. Can be changed per tab in the input toolbar."
         }
       }
     }
@@ -267,6 +325,7 @@
     "@types/node": "^20.11.0",
     "@types/vscode": "^1.90.0",
     "@vscode/vsce": "^3.2.0",
+    "marked": "^18.4.4",
     "typescript": "^5.6.0"
   }
 }

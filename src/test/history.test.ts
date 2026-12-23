@@ -50,3 +50,26 @@ test('loadHistory walks dated folders and filters by workspace', () => {
   assert.strictEqual(loadHistory({ dir: path.join(dir, 'missing'), limit: 10 }).length, 0);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('skips internal sub-agent sessions', () => {
+  const reviewer = [
+    JSON.stringify({ type: 'session_meta', payload: { id: ID, cwd: '/w', source: { subagent: 'review' } } }),
+    JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'x' } }),
+  ].join('\n');
+  assert.strictEqual(parseRollout(reviewer, 'a.jsonl'), undefined);
+  const guardian = [
+    JSON.stringify({ type: 'session_meta', payload: { id: ID, cwd: '/w', source: 'exec' } }),
+    JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'The following is the Codex agent history whose request action you are assessing' } }),
+  ].join('\n');
+  assert.strictEqual(parseRollout(guardian, 'b.jsonl'), undefined);
+});
+
+test('finds the prompt after a large pasted image', () => {
+  const big = 'A'.repeat(600 * 1024);
+  const raw = [
+    JSON.stringify({ type: 'session_meta', payload: { id: ID, cwd: '/w' } }),
+    JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_image', image_url: 'data:image/png;base64,' + big }] } }),
+    JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: 'Why is this broken?' } }),
+  ].join('\n');
+  assert.strictEqual(parseRollout(raw, 'c.jsonl')?.title, 'Why is this broken?');
+});

@@ -13,7 +13,7 @@ export interface HistorySession {
 }
 
 const UUID_RE = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;
-const HEAD_BYTES = 128 * 1024;
+const HEAD_BYTES = 4 * 1024 * 1024;
 const MAX_FILES_SCANNED = 600;
 
 /** Text blocks Codex injects as "user" messages that are not real prompts. */
@@ -26,6 +26,9 @@ const SYSTEM_PREFIXES = [
   '# AGENTS.md',
   '# Context from my IDE',
 ];
+
+/** Prompts of internal sub-agent sessions (approval reviewer, compaction, …). */
+const SUBAGENT_PREFIXES = ['The following is the Codex agent history'];
 
 export function defaultSessionsDir(): string {
   const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
@@ -72,6 +75,7 @@ export function parseRollout(raw: string, file: string): Omit<HistorySession, 'm
   let cwd: string | undefined;
   let started: string | undefined;
   let title: string | undefined;
+  let subagent = false;
 
   for (const line of raw.split('\n')) {
     if (!line.trim()) {
@@ -92,6 +96,10 @@ export function parseRollout(raw: string, file: string): Omit<HistorySession, 'm
       id = id ?? payload.id;
       cwd = cwd ?? payload.cwd;
       started = started ?? payload.timestamp ?? obj.timestamp;
+      const src = payload.source;
+      if (src && typeof src === 'object' && ('subagent' in src || 'subAgent' in src)) {
+        subagent = true;
+      }
       continue;
     }
     if (obj.type === 'turn_context' && !cwd && typeof payload.cwd === 'string') {
@@ -112,6 +120,9 @@ export function parseRollout(raw: string, file: string): Omit<HistorySession, 'm
         }
       }
       if (!title && isRealPrompt(text)) {
+        if (SUBAGENT_PREFIXES.some((p) => text!.trimStart().startsWith(p))) {
+          subagent = true;
+        }
         title = makeTitle(text);
       }
     }
@@ -121,7 +132,7 @@ export function parseRollout(raw: string, file: string): Omit<HistorySession, 'm
   }
 
   id = id ?? UUID_RE.exec(path.basename(file))?.[1];
-  if (!id) {
+  if (!id || subagent) {
     return undefined;
   }
   const startedAt = started ? new Date(started) : undefined;

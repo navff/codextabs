@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 — 2026-12-23
+
+- New chat interface instead of a terminal: Markdown answers, a timeline of commands, file edits with diffs, plans and web searches, inline approval cards, and an input box with image paste, model, reasoning effort and permission mode pickers.
+- Talks to Codex through `codex app-server`; one server process is shared by all tabs.
+- History comes from Codex itself, so sessions show their real first prompt; internal sub-agent sessions are hidden.
+- Tabs survive window reloads and reload their conversation.
+- Sign in with ChatGPT or an API key from the chat tab.
+- The classic TUI is still available as "New Codex Session in Terminal (TUI)".
+
 ## 0.1.0 — 2026-12-23
 
 - First release: Codex CLI sessions as editor tabs, session manager with Active and History sections, resume past or last session, rename and close sessions, settings for CLI path, extra args, split placement and history filter.

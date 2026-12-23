@@ -1,56 +1,64 @@
 # CodexTabs
 
-Run several **OpenAI Codex CLI** sessions side by side — each one in its own tab in the editor area, just like regular files. A sidebar session manager shows what is running and lets you resume any past conversation in one click.
+Chat with **OpenAI Codex** in editor tabs. Open as many sessions as you like side by side, each with a clean chat interface: streaming answers, collapsible commands and diffs, and approval prompts. A sidebar session manager lists running sessions and lets you continue any past conversation in one click.
 
-![CodexTabs icon](media/icon.png)
+![CodexTabs chat](docs/screenshot.png)
 
 ## Features
 
-- **Codex in editor tabs.** Every session opens as a tab in the central editor area, not in the bottom panel. Split, drag and arrange them like any editor.
-- **Parallel sessions.** Start as many as you need: `Codex 1`, `Codex 2`, … each with its own conversation.
-- **Session manager.** The CodexTabs view in the activity bar lists:
-  - **Active** sessions — click to jump to the tab, rename or close inline.
-  - **History** — past Codex conversations for this workspace (read from `~/.codex/sessions`), titled by their first prompt. Click to resume it in a new tab (`codex resume <id>`).
-- **Resume last session** with one button.
-- Editor title button and keyboard shortcut **Ctrl+Alt+Shift+C** (**Cmd+Alt+Shift+C** on macOS) for a new session.
+- **Chat in editor tabs.** Every session is a tab in the editor area. Split, drag and arrange them like files.
+- **Parallel sessions.** Run several Codex conversations at once; the sidebar shows which ones are working.
+- **Readable transcript.** Markdown answers with code blocks and tables, a timeline of what Codex did (files read, commands run, edits with `+/−` stats and diffs, web searches, plans), and how long each turn took.
+- **Approvals inline.** When Codex wants to run a command or change files, you get a card with *Allow*, *Allow for this session*, *Always allow* or *Deny*.
+- **A real input box.** Enter to send, Shift+Enter for a new line, paste or drag screenshots, pick the model, reasoning effort and permission mode, stop with Esc. Typing while Codex works adds your message to the running turn.
+- **Session manager.** *Active* lists open tabs; *History* lists past conversations for this workspace, titled by their first prompt. Click one to continue it in a tab.
+- **Survives reloads.** Open tabs come back with their conversation after a window reload.
+- **Terminal mode too.** `CodexTabs: New Codex Session in Terminal (TUI)` opens the classic Codex TUI in a tab.
 
 ## Requirements
 
-The [Codex CLI](https://github.com/openai/codex) must be installed and signed in:
+The [Codex CLI](https://github.com/openai/codex) 0.180 or newer:
 
 ```bash
 npm install -g @openai/codex
-codex login
 ```
 
-If `codex` is not found, CodexTabs offers to install it.
+Sign in from the chat tab (ChatGPT account or API key) or run `codex login` once. CodexTabs talks to Codex through `codex app-server`, the same protocol the official IDE integration uses, so it shares your login, `~/.codex/config.toml`, MCP servers and session history with the CLI.
+
+## Permission modes
+
+| Mode | What Codex may do |
+| --- | --- |
+| Default permissions | Whatever `~/.codex/config.toml` says |
+| Read only | Read files; asks before any change |
+| Agent | Edit files in the workspace; asks before going outside it or using the network |
+| Full access | Everything, without asking and without a sandbox |
 
 ## Commands
 
 | Command | Description |
 | --- | --- |
-| `CodexTabs: New Codex Session` | Open a new Codex tab in the active editor group |
-| `CodexTabs: New Codex Session to the Side` | Open a new Codex tab in a split |
-| `CodexTabs: Resume Last Codex Session` | `codex resume --last` in a new tab |
-| `CodexTabs: Resume Codex Session` | Pick a past session to resume |
-| `CodexTabs: Rename Session` / `Close Session` | Manage the current session tab |
-| `CodexTabs: Toggle History: This Workspace / All Projects` | Switch the History filter |
+| `CodexTabs: New Codex Session` (Ctrl+Alt+Shift+C) | New chat tab in the active editor group |
+| `CodexTabs: New Codex Session to the Side` | New chat tab in a split |
+| `CodexTabs: Resume Last Codex Session` | Continue the most recent conversation |
+| `CodexTabs: Resume Codex Session` | Pick a past conversation |
+| `CodexTabs: Rename Session` / `Close Session` | Manage a tab |
+| `CodexTabs: New Codex Session in Terminal (TUI)` | Classic terminal UI in a tab |
+| `CodexTabs: Sign In to Codex` | Sign in with ChatGPT |
+| `CodexTabs: Show Log` | Codex app-server log |
 
 ## Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `codexTabs.codexPath` | `codex` | Command that starts the Codex CLI |
-| `codexTabs.extraArgs` | `[]` | Extra arguments for every session, e.g. `["--model", "gpt-5-codex"]` |
-| `codexTabs.openBeside` | `false` | Open new sessions in a split instead of the active group |
-| `codexTabs.sessionsDir` | `""` | Codex session logs folder (defaults to `$CODEX_HOME/sessions` or `~/.codex/sessions`) |
-| `codexTabs.historyLimit` | `30` | How many past sessions to show |
-| `codexTabs.historyAllProjects` | `false` | Show history from all projects |
-| `codexTabs.showEditorTitleButton` | `true` | Show the "New Codex Session" button in the editor title bar |
-
-## How it works
-
-Each session is a VS Code terminal placed in the editor area that runs the Codex CLI in the workspace folder. Nothing is proxied: Codex keeps using your own login, config (`~/.codex/config.toml`) and session logs.
+| `codexTabs.defaultMode` | `default` | Permission mode for new tabs |
+| `codexTabs.openBeside` | `false` | Open new tabs in a split |
+| `codexTabs.historyLimit` | `30` | How many past conversations to list |
+| `codexTabs.historyAllProjects` | `false` | List conversations from all projects |
+| `codexTabs.extraArgs` | `[]` | Extra arguments for terminal (TUI) sessions |
+| `codexTabs.sessionsDir` | `""` | Session logs folder, used only if the app-server cannot list sessions |
+| `codexTabs.showEditorTitleButton` | `true` | "New Codex Session" button in the editor title bar |
 
 ## Development
 
@@ -70,4 +78,4 @@ CodexTabs is an independent community extension and is not affiliated with or en
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Bundles [marked](https://github.com/markedjs/marked) (MIT).
