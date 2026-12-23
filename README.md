@@ -85,7 +85,13 @@ npm run package   # build codextabs-<version>.vsix
 
 Press **F5** in VS Code to launch an Extension Development Host.
 
-Releases: push a tag `vX.Y.Z`. GitHub Actions builds the `.vsix`, attaches it to a GitHub release and publishes to the VS Code Marketplace (`VSCE_PAT` secret) and Open VSX (`OVSX_PAT` secret) when those secrets are set.
+Pushes to `main` run tests and publish CodexTabs to the VS Code Marketplace. Configure the repository Actions secret `VSCE_PAT` with Marketplace Manage access for the Navff publisher. CI uses the version in `package.json` if it is newer than the Marketplace version. Otherwise it increments the published patch version in the runner only. Pull requests only build and test.
+
+For GitHub releases, push a tag `vX.Y.Z`. GitHub Actions builds the `.vsix`, attaches it to a GitHub release and publishes to the VS Code Marketplace (`VSCE_PAT` secret) and Open VSX (`OVSX_PAT` secret) when those secrets are set.
+
+## Publisher
+
+CodexTabs is published on the VS Code Marketplace by [navff](https://marketplace.visualstudio.com/manage/publishers/navff).
 
 ## Disclaimer
 

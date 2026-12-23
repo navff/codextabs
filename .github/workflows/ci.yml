@@ -3,19 +3,52 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 jobs:
   build:
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Choose Marketplace version
+        if: github.event_name == 'push'
+        run: |
+          node node_modules/@vscode/vsce/vsce show Navff.codextabs --json > "$RUNNER_TEMP/marketplace.json"
+          node <<'NODE'
+          const { versions } = require(process.env.RUNNER_TEMP + '/marketplace.json')
+          const local = require('./package.json').version
+          const published = versions[0].version
+          function parse(version) {
+            if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid version ' + version)
+            return version.split('.').map(Number)
+          }
+          const current = parse(published)
+          const delta = parse(local).map((part, i) => part - current[i]).find(n => n !== 0)
+          if (!(delta > 0)) {
+            current[2]++
+            require('node:child_process').execFileSync('npm', [
+              'version', current.join('.'), '--no-git-tag-version', '--ignore-scripts'
+            ], { stdio: 'inherit' })
+          }
+          NODE
       - run: npm run package
       - uses: actions/upload-artifact@v4
         with:
           name: vsix
           path: '*.vsix'
+      - name: Publish to VS Code Marketplace
+        if: github.event_name == 'push'
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          : "${VSCE_PAT:?Set VSCE_PAT in repository Actions secrets}"
+          node node_modules/@vscode/vsce/vsce publish --packagePath *.vsix
