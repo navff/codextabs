@@ -1,9 +1,9 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { AppServer, ServerNotification, ServerRequest } from './appServer';
+import { Attachment, buildInput, isImagePath, previewTitle } from './attachments';
 import { makeTitle } from './history';
 import { isHiddenWarning } from './warnings';
 
@@ -150,7 +150,7 @@ export class ChatSession implements vscode.Disposable {
       case 'ready':
         return this.onReady();
       case 'send':
-        return this.send(String(m.text ?? ''), Array.isArray(m.images) ? m.images : []);
+        return this.send(String(m.text ?? ''), toAttachments(m));
       case 'interrupt':
         if (this.threadId && this.activeTurnId) {
           await this.host.server.call('turn/interrupt', { threadId: this.threadId, turnId: this.activeTurnId });
@@ -180,7 +180,10 @@ export class ChatSession implements vscode.Disposable {
         this.host.newSession();
         return;
       case 'pickImages':
-        return this.pickImages();
+      case 'pickFiles':
+        return this.pickFiles();
+      case 'dropUris':
+        return this.addPaths((Array.isArray(m.uris) ? m.uris : []).map((u: string) => vscode.Uri.parse(u)).filter((u: vscode.Uri) => u.scheme === 'file').map((u: vscode.Uri) => u.fsPath));
       case 'hideWarning': {
         const keys: string[] = Array.isArray(m.keys) ? m.keys.filter((k: unknown) => typeof k === 'string') : [];
         if (keys.length) {
@@ -273,7 +276,7 @@ export class ChatSession implements vscode.Disposable {
       });
       const thread = res?.thread;
       if (thread) {
-        this.setTitle(thread.name || thread.preview || this.title);
+        this.setTitle(thread.name || previewTitle(thread.preview) || this.title);
         if (thread.status?.type === 'active') {
           this.setBusy(true);
         }
@@ -310,23 +313,17 @@ export class ChatSession implements vscode.Disposable {
     return id;
   }
 
-  private async send(text: string, images: string[]): Promise<void> {
-    if (!text.trim() && !images.length) {
+  private async send(text: string, attachments: Attachment[]): Promise<void> {
+    if (!text.trim() && !attachments.length) {
       return;
     }
-    const input: unknown[] = [];
-    if (text.trim()) {
-      input.push({ type: 'text', text, text_elements: [] });
-    }
-    for (const dataUrl of images) {
-      const file = saveImage(dataUrl);
-      if (file) {
-        input.push({ type: 'localImage', path: file });
-      }
+    const input = buildInput(text, attachments);
+    if (!input.length) {
+      return;
     }
     const threadId = await this.ensureThread();
-    if (this.title === 'New Codex session' && text.trim()) {
-      this.setTitle(text);
+    if (this.title === 'New Codex session' && (text.trim() || attachments.length)) {
+      this.setTitle(text.trim() || attachments.map((a) => a.name).join(', '));
     }
 
     if (this.busy && this.activeTurnId) {
@@ -346,20 +343,39 @@ export class ChatSession implements vscode.Disposable {
     }
   }
 
-  private async pickImages(): Promise<void> {
+  private async pickFiles(): Promise<void> {
     const uris = await vscode.window.showOpenDialog({
       canSelectMany: true,
-      filters: { Images: ['png', 'jpg', 'jpeg', 'gif', 'webp'] },
       openLabel: 'Attach',
+      defaultUri: this.cwd ? vscode.Uri.file(this.cwd) : undefined,
     });
-    if (!uris) {
-      return;
+    if (uris) {
+      await this.addPaths(uris.map((u) => u.fsPath));
     }
-    const images = uris.map((u) => {
-      const ext = path.extname(u.fsPath).slice(1).toLowerCase().replace('jpg', 'jpeg');
-      return `data:image/${ext};base64,${fs.readFileSync(u.fsPath).toString('base64')}`;
-    });
-    this.post({ type: 'images', images });
+  }
+
+  /** Attach files that already exist on disk (dialog, Explorer drag): pass their paths, no copy. */
+  private async addPaths(paths: string[]): Promise<void> {
+    const items: Attachment[] = [];
+    for (const p of paths) {
+      let st: fs.Stats;
+      try {
+        st = fs.statSync(p);
+      } catch {
+        continue;
+      }
+      if (!st.isFile()) {
+        void vscode.window.showWarningMessage(`Only files can be attached: ${p}`);
+        continue;
+      }
+      const image = isImagePath(p);
+      // Small images get a data URL just for the thumbnail; the model still gets the path.
+      const preview = image && st.size < 8 * 1024 * 1024 ? `data:image/${path.extname(p).slice(1).toLowerCase().replace('jpg', 'jpeg')};base64,${fs.readFileSync(p).toString('base64')}` : undefined;
+      items.push({ kind: image ? 'image' : 'file', name: path.basename(p), path: p, size: st.size, dataUrl: preview });
+    }
+    if (items.length) {
+      this.post({ type: 'attachments', items });
+    }
   }
 
   private async openFile(raw: string): Promise<void> {
@@ -385,6 +401,11 @@ export class ChatSession implements vscode.Disposable {
     }
     if (!fs.existsSync(p)) {
       void vscode.window.showWarningMessage(`File not found: ${p}`);
+      return;
+    }
+    if (!line) {
+      // Any file type: let VS Code pick the editor (text, image, PDF viewer extension, binary prompt…).
+      await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(p), { viewColumn: vscode.ViewColumn.Beside, preview: true });
       return;
     }
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(p));
@@ -501,7 +522,7 @@ export class ChatSession implements vscode.Disposable {
       <div id="attachments"></div>
       <textarea id="input" rows="1" placeholder="Ask Codex to build, fix or explain anything…"></textarea>
       <div id="toolbar">
-        <button id="attach" class="icon-btn" title="Attach images">+</button>
+        <button id="attach" class="icon-btn" title="Attach files (or paste / Shift+drag them here)">+</button>
         <select id="model" title="Model"></select>
         <select id="effort" title="Reasoning effort"></select>
         <select id="mode" title="Permissions">
@@ -562,15 +583,25 @@ export function declineFor(method: string): unknown {
   }
 }
 
-function saveImage(dataUrl: string): string | undefined {
-  const m = /^data:image\/([a-z0-9+]+);base64,(.+)$/i.exec(dataUrl);
-  if (!m) {
-    return undefined;
+/** Attachments from a webview `send` message; also accepts the old `images: string[]` form. */
+function toAttachments(m: any): Attachment[] {
+  const out: Attachment[] = [];
+  for (const a of Array.isArray(m.attachments) ? m.attachments : []) {
+    if (a && (typeof a.path === 'string' || typeof a.dataUrl === 'string')) {
+      out.push({
+        kind: a.kind === 'image' ? 'image' : 'file',
+        name: String(a.name ?? 'file'),
+        // A path given with a data URL came from addPaths: prefer the real file.
+        path: typeof a.path === 'string' ? a.path : undefined,
+        dataUrl: typeof a.path === 'string' ? undefined : a.dataUrl,
+        size: typeof a.size === 'number' ? a.size : undefined,
+      });
+    }
   }
-  const dir = path.join(os.tmpdir(), 'codextabs');
-  fs.mkdirSync(dir, { recursive: true });
-  const ext = m[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg');
-  const file = path.join(dir, `image-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.${ext}`);
-  fs.writeFileSync(file, Buffer.from(m[2], 'base64'));
-  return file;
+  for (const url of Array.isArray(m.images) ? m.images : []) {
+    if (typeof url === 'string') {
+      out.push({ kind: 'image', name: 'image', dataUrl: url });
+    }
+  }
+  return out;
 }

@@ -25,6 +25,7 @@ const SYSTEM_PREFIXES = [
   '<user_shell_command',
   '# AGENTS.md',
   '# Context from my IDE',
+  '<attached_files>',
 ];
 
 /** Prompts of internal sub-agent sessions (approval reviewer, compaction, …). */

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.7 — 2026-12-23
+
+- Attach any file, not only images: the "+" button picks any files, and you can paste or drag them in (Shift+drag from the Explorer). Images go to the model as images; other files are passed to Codex as paths it reads from disk. Files picked with "+" or dragged from the Explorer are not copied; pasted or dropped files are saved to a temporary folder.
+- Attached files show as cards with an icon, name and size in the input box, and as clickable chips in the sent message.
+- Session titles in the history no longer include the attached-files list.
+
 ## 0.2.6 — 2026-12-23
 
 - New setting `codexTabs.hiddenConfigWarnings` hides warnings about chosen config keys. By default it hides the false "unrecognized setting" warning for `computer_use.windows.always_allowed_app_ids`, which the ChatGPT desktop app writes on Windows ([openai/codex#49484](https://github.com/openai/codex/issues/49484)). Config warnings also get a "Don't show again" link.

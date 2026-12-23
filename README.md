@@ -10,7 +10,7 @@ Chat with **OpenAI Codex** in editor tabs. Open as many sessions as you like sid
 - **Parallel sessions.** Run several Codex conversations at once; the sidebar shows which ones are working.
 - **Readable transcript.** Markdown answers with code blocks and tables, a timeline of what Codex did (files read, commands run, edits with `+/−` stats and diffs, web searches, plans), and how long each turn took.
 - **Approvals inline.** When Codex wants to run a command or change files, you get a card with *Allow*, *Allow for this session*, *Always allow* or *Deny*.
-- **A real input box.** Enter to send, Shift+Enter for a new line, paste or drag screenshots, pick the model, reasoning effort and permission mode, stop with Esc. Typing while Codex works adds your message to the running turn.
+- **A real input box.** Enter to send, Shift+Enter for a new line, attach any files with "+", paste or drag them in (images go to the model as images, other files as paths Codex reads), pick the model, reasoning effort and permission mode, stop with Esc. Typing while Codex works adds your message to the running turn.
 - **Session manager.** *Active* lists open tabs; *History* lists past conversations for this workspace, titled by their first prompt. Click one to continue it in a tab.
 - **Survives reloads.** Open tabs come back with their conversation after a window reload.
 - **Terminal mode too.** `CodexTabs: New Codex Session in Terminal (TUI)` opens the classic Codex TUI in a tab.

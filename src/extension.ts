@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AppServer, ServerNotification, ServerRequest } from './appServer';
 import { AuthState, ChatHost, ChatSession, ModelInfo, declineFor } from './chatPanel';
+import { previewTitle } from './attachments';
 import { CodexLocation, envFor, resolveCodex } from './codexPath';
 import { defaultSessionsDir, loadHistory, makeTitle } from './history';
 
@@ -453,7 +454,7 @@ class Controller implements ChatHost, vscode.Disposable {
         .map(
           (t: any): PastThread => ({
             id: t.id,
-            title: makeTitle(t.name || t.preview || '(empty session)'),
+            title: makeTitle(t.name || previewTitle(t.preview) || '(empty session)'),
             cwd: t.cwd,
             updatedAt: new Date((t.updatedAt ?? t.createdAt ?? 0) * 1000),
           }),

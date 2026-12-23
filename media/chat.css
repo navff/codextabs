@@ -452,3 +452,22 @@ html, body {
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 
 .notice-action { cursor: pointer; }
+
+/* file attachments */
+.att-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+  padding: 6px 26px 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.att-icon { font-size: 18px; line-height: 1; }
+.att-meta { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.att-name { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att-size { font-size: 11px; color: var(--muted); }
+.att-file button { top: 50%; right: 4px; transform: translateY(-50%); }
+.file-chip { cursor: pointer; }
+.file-chip:hover { color: var(--fg); border-color: var(--accent); }

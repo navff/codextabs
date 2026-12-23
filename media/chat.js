@@ -493,28 +493,83 @@
 
   // ------------------------------------------------------------------ item renderers
 
+  const ATTACH_START = '<attached_files>';
+  const ATTACH_END = '</attached_files>';
+
+  /** Files listed in our <attached_files> text block, or null for ordinary text. */
+  function parseAttachmentBlock(text) {
+    const t = String(text || '').trim();
+    if (!t.startsWith(ATTACH_START) || !t.endsWith(ATTACH_END)) return null;
+    const files = [];
+    for (const line of t.split('\n')) {
+      const m = /^- (.+?)(?: \(([^()]*)\))?: (.+)$/.exec(line.trim());
+      if (m) files.push({ name: m[1], size: m[2], path: m[3] });
+    }
+    return files;
+  }
+
   function userText(content) {
     return (content || [])
-      .filter((c) => c.type === 'text')
+      .filter((c) => c.type === 'text' && !parseAttachmentBlock(c.text))
       .map((c) => c.text)
       .join('\n');
   }
+
+  function fileIcon(name) {
+    const ext = String(name || '').split('.').pop().toLowerCase();
+    if (/^(png|jpe?g|gif|webp|bmp|svg)$/.test(ext)) return '🖼';
+    if (ext === 'pdf') return '📕';
+    if (/^(xlsx?|csv|tsv|ods)$/.test(ext)) return '📊';
+    if (/^(docx?|odt|rtf|md|txt)$/.test(ext)) return '📝';
+    if (/^(zip|rar|7z|tar|gz|tgz)$/.test(ext)) return '🗜';
+    if (/^(mp3|wav|m4a|ogg|flac)$/.test(ext)) return '🎵';
+    return '📄';
+  }
+
+  function fmtBytes(n) {
+    if (n === undefined || n === null) return '';
+    if (n < 1024) return n + ' B';
+    const u = ['KB', 'MB', 'GB'];
+    let v = n / 1024;
+    let i = 0;
+    while (v >= 1024 && i < u.length - 1) {
+      v /= 1024;
+      i++;
+    }
+    return (v < 10 ? v.toFixed(1) : Math.round(v)) + ' ' + u[i];
+  }
+
 
   const renderers = {
     userMessage(item, container) {
       const box = el('div', 'user-msg');
       const text = userText(item.content);
       if (text) box.appendChild(document.createTextNode(text));
+      const files = [];
+      for (const c of item.content || []) {
+        if (c.type === 'text') files.push(...(parseAttachmentBlock(c.text) || []));
+      }
       const extras = (item.content || []).filter((c) => c.type !== 'text');
-      if (extras.length) {
+      if (extras.length || files.length) {
         const chips = el('div', 'chips');
+        for (const f of files) {
+          const chip = el('span', 'chip file-chip', fileIcon(f.name) + ' ' + f.name + (f.size ? ' · ' + f.size : ''));
+          chip.setAttribute('data-file', f.path);
+          chip.title = f.path;
+          chips.appendChild(chip);
+        }
         for (const c of extras) {
           if (c.type === 'image' && c.url && c.url.startsWith('data:')) {
             const img = el('img', 'thumb');
             img.src = c.url;
             chips.appendChild(img);
           } else if (c.type === 'localImage' || c.type === 'image') {
-            chips.appendChild(el('span', 'chip', '🖼 ' + basename(c.path || 'image')));
+            const chip = el('span', 'chip' + (c.path ? ' file-chip' : ''), '🖼 ' + basename(c.path || 'image'));
+            if (c.path) {
+              chip.setAttribute('data-file', c.path);
+              chip.title = c.path;
+            }
+            chips.appendChild(chip);
           } else if (c.type === 'mention' || c.type === 'skill') {
             chips.appendChild(el('span', 'chip', '@' + c.name));
           }
@@ -1222,30 +1277,49 @@
     sendBtn.disabled = !stop && !hasContent;
   }
 
+  const MAX_INLINE_BYTES = 50 * 1024 * 1024;
+
   function renderAttachments() {
     attachmentsEl.innerHTML = '';
-    state.attachments.forEach((url, i) => {
-      const a = el('div', 'att');
-      const img = el('img');
-      img.src = url;
+    state.attachments.forEach((a, i) => {
+      const box = el('div', a.kind === 'image' && a.dataUrl ? 'att' : 'att att-file');
+      if (a.kind === 'image' && a.dataUrl) {
+        const img = el('img');
+        img.src = a.dataUrl;
+        img.title = a.name;
+        box.appendChild(img);
+      } else {
+        box.appendChild(el('span', 'att-icon', fileIcon(a.name)));
+        const meta = el('span', 'att-meta');
+        meta.appendChild(el('span', 'att-name', a.name));
+        if (a.size !== undefined) meta.appendChild(el('span', 'att-size', fmtBytes(a.size)));
+        box.appendChild(meta);
+        box.title = a.path || a.name;
+      }
       const x = el('button', '', '×');
       x.title = 'Remove';
       x.addEventListener('click', () => {
         state.attachments.splice(i, 1);
         renderAttachments();
       });
-      a.append(img, x);
-      attachmentsEl.appendChild(a);
+      box.appendChild(x);
+      attachmentsEl.appendChild(box);
     });
     updateSendButton();
   }
 
-  function addImageFiles(files) {
+  /** Files from the clipboard or an OS drag: no path is available in a webview, so send their bytes. */
+  function addFiles(files) {
     for (const f of files) {
-      if (!f.type.startsWith('image/')) continue;
+      if (f.size > MAX_INLINE_BYTES) {
+        addNotice(f.name + ' is larger than ' + fmtBytes(MAX_INLINE_BYTES) + '. Attach it with the + button instead, which passes the path without copying.', { cls: 'warn', icon: '⚠', dedupe: false });
+        continue;
+      }
       const reader = new FileReader();
       reader.onload = () => {
-        state.attachments.push(reader.result);
+        const image = f.type.startsWith('image/');
+        const name = f.name && f.name !== 'image.png' ? f.name : image ? 'pasted-image.' + (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg') : 'file';
+        state.attachments.push({ kind: image ? 'image' : 'file', name, dataUrl: reader.result, size: f.size });
         renderAttachments();
       };
       reader.readAsDataURL(f);
@@ -1259,7 +1333,11 @@
       addError('Sign in to Codex first', 'Use the buttons above to sign in with ChatGPT or an API key.');
       return;
     }
-    post({ type: 'send', text, images: state.attachments.slice() });
+    post({
+      type: 'send',
+      text,
+      attachments: state.attachments.map((a) => ({ kind: a.kind, name: a.name, size: a.size, path: a.path, dataUrl: a.path ? undefined : a.dataUrl })),
+    });
     input.value = '';
     state.attachments = [];
     renderAttachments();
@@ -1275,7 +1353,7 @@
     if (sendBtn.classList.contains('stop')) post({ type: 'interrupt' });
     else send();
   });
-  $('#attach').addEventListener('click', () => post({ type: 'pickImages' }));
+  $('#attach').addEventListener('click', () => post({ type: 'pickFiles' }));
 
   input.addEventListener('input', () => {
     autosize();
@@ -1290,10 +1368,10 @@
   input.addEventListener('focus', () => composer.classList.add('focused'));
   input.addEventListener('blur', () => composer.classList.remove('focused'));
   input.addEventListener('paste', (e) => {
-    const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+    const files = [...(e.clipboardData?.files || [])];
     if (files.length) {
       e.preventDefault();
-      addImageFiles(files);
+      addFiles(files);
     }
   });
   composer.addEventListener('dragover', (e) => {
@@ -1304,7 +1382,11 @@
   composer.addEventListener('drop', (e) => {
     e.preventDefault();
     composer.classList.remove('drag');
-    addImageFiles([...(e.dataTransfer?.files || [])]);
+    // From VS Code's Explorer (Shift+drag) we get URIs of files on disk; from the OS we get File objects.
+    const uriList = e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('application/vnd.code.uri-list') || '';
+    const uris = uriList.split(/\r?\n/).map((u) => u.trim()).filter((u) => u && !u.startsWith('#') && u.startsWith('file:'));
+    if (uris.length) post({ type: 'dropUris', uris });
+    else addFiles([...(e.dataTransfer?.files || [])]);
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && state.busy) {
@@ -1410,7 +1492,11 @@
         setBusy(false);
         break;
       case 'images':
-        state.attachments.push(...(m.images || []));
+        state.attachments.push(...(m.images || []).map((url) => ({ kind: 'image', name: 'image', dataUrl: url })));
+        renderAttachments();
+        break;
+      case 'attachments':
+        state.attachments.push(...(m.items || []));
         renderAttachments();
         break;
     }
