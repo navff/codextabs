@@ -199,16 +199,95 @@
     return t;
   }
 
-  function addNotice(text, cls, turnId) {
-    const n = el('div', 'notice' + (cls ? ' ' + cls : ''), text);
-    turnContainer(turnId).appendChild(n);
+  // Server messages may embed whole HTML error pages (proxies, Cloudflare). Make them readable.
+  function cleanText(raw) {
+    let t = String(raw || '');
+    t = t.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, ' ');
+    // A cut-off HTML page usually runs until ", url: …" — keep what follows it.
+    t = t.replace(/<!doctype[^>]*>|<(html|head|style|script)\b[\s\S]*?(?=,\s*url:|$)/gi, ' [HTML page] ');
+    t = t.replace(/<[^>]*>/g, ' ');
+    t = t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    return t.replace(/\s+/g, ' ').replace(/(\s*\[HTML page\])+/g, ' [HTML page]').replace(/\s+([,.;:])/g, '$1').trim();
+  }
+
+  function httpStatus(text) {
+    const m = /\bstatus (\d{3})(?: ([A-Z][A-Za-z ]{1,40}?))?(?=[:.,]|\s*\[|$)/.exec(text) || /\b(\d{3}) (Unauthorized|Forbidden|Not Found|Too Many Requests|Bad Gateway|Service Unavailable|Gateway Timeout|Internal Server Error)\b/.exec(text);
+    return m ? 'HTTP ' + m[1] + (m[2] ? ' ' + m[2].trim() : '') : '';
+  }
+
+  /** A one-line summary plus the full (cleaned) text for the details view. */
+  function summarize(raw, fallback) {
+    const text = cleanText(raw) || fallback || '';
+    const status = httpStatus(text);
+    if (/Falling back from WebSockets? to HTTPS/i.test(text)) {
+      return { summary: 'Switched to HTTPS: the WebSocket connection was refused' + (status ? ' (' + status + ')' : '') + '. Codex keeps working.', details: text };
+    }
+    // "unexpected status 401 Unauthorized: Missing bearer…" -> "Missing bearer…" (+ the status in brackets)
+    const body = text.replace(/^(?:[\w ]*?:\s*)?unexpected status \d{3}[A-Za-z ]*:?\s*/i, '');
+    let head = body.split(/\s*(?:unexpected status|\[HTML page\]|,\s*url:)/i)[0];
+    if (/\b401\b/.test(status)) head = 'Codex is not signed in or the sign-in expired' + (head ? ': ' + head.replace(/\.$/, '') : '') + '.';
+    const sentence = /^(.{8,180}?[.!?])(\s|$)/.exec(head);
+    head = sentence ? sentence[1] : head.length > 160 ? head.slice(0, 157).trimEnd() + '…' : head;
+    head = head.replace(/[:,]\s*$/, '');
+    if (status && !head.includes(status.slice(5, 8))) head += ' (' + status + ')';
+    return { summary: head || fallback || 'Unknown error', details: text.length > head.length + 3 ? text : '' };
+  }
+
+  const seenNotices = new Set();
+
+  /** Compact notice: icon + summary; details and an optional file link fold out on click. */
+  function addNotice(summary, opts) {
+    opts = opts || {};
+    const key = (opts.cls || '') + '|' + summary;
+    if (opts.dedupe !== false && seenNotices.has(key)) return;
+    seenNotices.add(key);
+    const n = el('div', 'notice' + (opts.cls ? ' ' + opts.cls : ''));
+    const head = el('div', 'notice-head');
+    if (opts.icon) head.appendChild(el('span', 'notice-icon', opts.icon));
+    head.appendChild(el('span', 'notice-sum', summary));
+    n.appendChild(head);
+    if (opts.details || opts.file) {
+      head.appendChild(el('span', 'notice-more', 'Details'));
+      head.classList.add('clickable');
+      const body = el('div', 'notice-body');
+      if (opts.details) body.appendChild(el('pre', '', opts.details));
+      if (opts.file) {
+        const link = el('span', 'file-link', opts.fileLabel || opts.file);
+        link.setAttribute('data-file', opts.file);
+        body.appendChild(link);
+      }
+      n.appendChild(body);
+      head.addEventListener('click', () => n.classList.toggle('open'));
+    }
+    (opts.turnId || state.currentTurnEl ? turnContainer(opts.turnId) : messagesEl).appendChild(n);
     scrollDown();
   }
 
   function addError(title, details, turnId) {
+    const s = summarize(title, 'Something went wrong');
+    const full = [s.details, cleanText(details)].filter(Boolean).join('\n\n');
     const card = el('div', 'error-card');
-    card.appendChild(el('div', 'title', title));
-    if (details) card.appendChild(el('div', 'details', details));
+    card.appendChild(el('div', 'title', s.summary));
+    if (/HTTP 401/.test(s.summary)) {
+      const row = el('div', 'btn-row error-actions');
+      row.appendChild(button('Sign in with ChatGPT', 'primary', () => post({ type: 'login', kind: 'chatgpt' })));
+      row.appendChild(button('Use API key', '', () => post({ type: 'login', kind: 'apiKey' })));
+      card.appendChild(row);
+    }
+    if (full && full !== s.summary) {
+      if (full.length <= 200) {
+        card.appendChild(el('div', 'details', full));
+      } else {
+        const more = el('div', 'notice-more clickable', 'Details');
+        const body = el('pre', 'error-body', full);
+        body.hidden = true;
+        more.addEventListener('click', () => {
+          body.hidden = !body.hidden;
+          more.textContent = body.hidden ? 'Details' : 'Hide details';
+        });
+        card.append(more, body);
+      }
+    }
     (turnId || state.currentTurnEl ? turnContainer(turnId) : messagesEl).appendChild(card);
     scrollDown(true);
   }
@@ -647,7 +726,7 @@
   function turnFooter(turn) {
     const container = turnContainer(turn.id);
     if (turn.status === 'failed' && turn.error) {
-      addError('Turn failed', [turn.error.message, turn.error.additionalDetails].filter(Boolean).join('\n'), turn.id);
+      addError(turn.error.message || 'Turn failed', turn.error.additionalDetails, turn.id);
     } else if (turn.status === 'interrupted') {
       container.appendChild(el('div', 'turn-foot', 'Interrupted'));
     }
@@ -772,20 +851,35 @@
       }
       case 'error':
         if (p.willRetry) {
-          state.retryText = p.error && p.error.message ? p.error.message : 'Reconnecting…';
+          state.retryText = summarize(p.error && p.error.message, 'Reconnecting…').summary;
           updateStatus();
         } else {
           addError(p.error?.message || 'Error', p.error?.additionalDetails, p.turnId);
         }
         break;
       case 'warning':
-      case 'guardianWarning':
-      case 'configWarning':
-      case 'deprecationNotice':
-        addNotice('⚠ ' + (p.message || p.summary || JSON.stringify(p)), 'warn', p.turnId);
+      case 'guardianWarning': {
+        const s = summarize(p.message, 'Warning');
+        addNotice(s.summary, { cls: 'warn', icon: '⚠', details: s.details, turnId: p.turnId });
         break;
+      }
+      case 'configWarning':
+      case 'deprecationNotice': {
+        const s = summarize(p.summary, method === 'configWarning' ? 'Configuration warning' : 'Deprecated setting');
+        const details = [s.details, cleanText(p.details)].filter(Boolean).join('\n\n');
+        const line = p.range && p.range.start ? p.range.start.line : 0;
+        addNotice(s.summary, {
+          cls: 'warn',
+          icon: '⚠',
+          details,
+          file: p.path ? p.path + (line ? ':' + line : '') : undefined,
+          fileLabel: p.path ? 'Open ' + basename(p.path) + (line ? ':' + line : '') : undefined,
+          turnId: p.turnId,
+        });
+        break;
+      }
       case 'model/rerouted':
-        addNotice('Model switched to ' + (p.toModel || p.model || 'another model') + (p.reason ? ' (' + p.reason + ')' : ''), '', p.turnId);
+        addNotice('Model switched from ' + (p.fromModel || 'the requested model') + ' to ' + (p.toModel || 'another model') + (p.reason ? ' (' + p.reason + ')' : ''), { icon: 'ℹ', turnId: p.turnId });
         break;
       case 'thread/compacted':
         turnContainer(p.turnId).appendChild(el('div', 'divider', 'Context compacted'));
@@ -1182,7 +1276,7 @@
         setBusy(!!m.busy);
         break;
       case 'error':
-        addError('Something went wrong', m.message);
+        addError(m.message || 'Something went wrong');
         break;
       case 'auth':
         state.auth = m.auth;

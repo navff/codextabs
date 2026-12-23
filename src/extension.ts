@@ -242,6 +242,11 @@ class Controller implements ChatHost, vscode.Disposable {
     const threadId: string | undefined = n.params?.threadId ?? n.params?.thread?.id;
     if (threadId) {
       this.byThread.get(threadId)?.handleNotification(n);
+    } else if (n.method === 'configWarning' || n.method === 'deprecationNotice') {
+      // Not tied to a thread: show it in every open tab (each tab shows a given warning once).
+      for (const s of this.sessions) {
+        s.handleNotification(n);
+      }
     }
     switch (n.method) {
       case 'account/login/completed':

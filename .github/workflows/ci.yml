@@ -10,6 +10,9 @@ jobs:
     concurrency:
       group: ci-${{ github.ref }}
       cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,8 +50,4 @@ jobs:
           path: '*.vsix'
       - name: Publish to VS Code Marketplace
         if: github.event_name == 'push'
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: |
-          : "${VSCE_PAT:?Set VSCE_PAT in repository Actions secrets}"
-          node node_modules/@vscode/vsce/vsce publish --packagePath *.vsix
+        run: node node_modules/@vscode/vsce/vsce publish --oidc --packagePath *.vsix

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 — 2026-12-23
+
+- Warnings are now one compact line with a "Details" fold-out instead of a wall of yellow text; HTML error pages from proxies are stripped and the HTTP status is shown in the summary.
+- The same warning is shown only once per tab; config warnings link to the line in `config.toml`.
+- Error cards get a short title with collapsible details; "not signed in" (HTTP 401) errors offer Sign in buttons.
+
 ## 0.2.1 — 2026-12-23
 
 - Finds the Codex CLI even when npm's global folder is not on `PATH` (Node tarballs, nvm, Volta, `%APPDATA%\npm`, …) and says once which folder to add to `PATH`.
