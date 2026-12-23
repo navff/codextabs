@@ -36,7 +36,8 @@ interface Pending {
 }
 
 export interface AppServerOptions {
-  command: string;
+  /** Finds the executable and the environment to run it with; rejects when Codex is not installed. */
+  resolve: () => Promise<{ command: string; env: NodeJS.ProcessEnv }>;
   args?: string[];
   cwd?: string;
   clientVersion: string;
@@ -75,13 +76,15 @@ export class AppServer extends EventEmitter {
 
   private async doStart(): Promise<any> {
     const isWin = process.platform === 'win32';
-    const cmd = isWin && /\s/.test(this.opts.command) && !this.opts.command.startsWith('"') ? `"${this.opts.command}"` : this.opts.command;
+    const { command, env } = await this.opts.resolve();
+    const cmd = isWin && /\s/.test(command) && !command.startsWith('"') ? `"${command}"` : command;
     const args = [...(this.opts.args ?? []), 'app-server'];
+    this.opts.log?.(`[app-server] starting ${command} ${args.join(' ')}`);
     const proc = spawn(cmd, args, {
       cwd: this.opts.cwd,
       // codex is usually an npm .cmd shim on Windows, which needs a shell.
       shell: isWin,
-      env: { ...process.env, RUST_LOG: process.env.RUST_LOG ?? 'error' },
+      env: { ...env, RUST_LOG: env.RUST_LOG ?? 'error' },
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
     });

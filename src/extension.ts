@@ -3,7 +3,15 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AppServer, ServerNotification, ServerRequest } from './appServer';
 import { AuthState, ChatHost, ChatSession, ModelInfo, declineFor } from './chatPanel';
+import { CodexLocation, envFor, resolveCodex } from './codexPath';
 import { defaultSessionsDir, loadHistory, makeTitle } from './history';
+
+export class CliMissingError extends Error {
+  constructor() {
+    super('Codex CLI was not found. Install it with "npm install -g @openai/codex" or set "codexTabs.codexPath".');
+    this.name = 'CliMissingError';
+  }
+}
 
 function cfg() {
   return vscode.workspace.getConfiguration('codexTabs');
@@ -63,6 +71,8 @@ class Controller implements ChatHost, vscode.Disposable {
   private authCache?: Promise<AuthState>;
   private loginWaiter?: (ok: boolean, error?: string) => void;
   private startFailureShown = false;
+  private pathNoticeShown = false;
+  location?: CodexLocation;
 
   constructor(
     readonly ctx: vscode.ExtensionContext,
@@ -80,9 +90,19 @@ class Controller implements ChatHost, vscode.Disposable {
   }
 
   private createServer(): AppServer {
-    const command = cfg().get<string>('codexPath', 'codex').trim() || 'codex';
+    const configured = cfg().get<string>('codexPath', 'codex');
     const server = new AppServer({
-      command,
+      resolve: async () => {
+        const loc = await resolveCodex(configured);
+        if (!loc) {
+          throw new CliMissingError();
+        }
+        this.location = loc;
+        if (!loc.onPath) {
+          this.notePath(loc);
+        }
+        return { command: loc.command, env: envFor(loc) };
+      },
       cwd: workingDir(),
       clientVersion: this.ctx.extension.packageJSON.version,
       log: (l) => l && this.log(l),
@@ -100,7 +120,7 @@ class Controller implements ChatHost, vscode.Disposable {
     const start = server.start.bind(server);
     server.start = () =>
       start().catch((e: Error) => {
-        this.reportStartFailure(command, e);
+        this.reportStartFailure(e);
         throw e;
       });
     return server;
@@ -115,32 +135,105 @@ class Controller implements ChatHost, vscode.Disposable {
     this.server = this.createServer();
   }
 
-  private reportStartFailure(command: string, e: Error): void {
+  private reportStartFailure(e: Error): void {
     this.log(`[app-server] failed to start: ${e.message}`);
+    const missing = e instanceof CliMissingError;
+    for (const sess of this.sessions) {
+      sess.postCli({ missing, message: e.message });
+    }
     if (this.startFailureShown) {
       return;
     }
     this.startFailureShown = true;
     const install = 'Install Codex CLI';
+    const actions = missing ? [install, 'Set Path…'] : ['Retry', 'Show Log', 'Set Path…'];
     void vscode.window
-      .showErrorMessage(
-        `CodexTabs could not start "${command} app-server": ${e.message}. Install the Codex CLI (npm i -g @openai/codex) or set "codexTabs.codexPath".`,
-        install,
-        'Open Settings',
-        'Show Log',
-      )
+      .showErrorMessage(missing ? 'Codex CLI is not installed (or CodexTabs cannot find it).' : `Could not start Codex: ${e.message}`, ...actions)
       .then((pick) => {
         this.startFailureShown = false;
         if (pick === install) {
-          const t = vscode.window.createTerminal({ name: 'Install Codex CLI' });
-          t.show();
-          t.sendText('npm install -g @openai/codex@latest');
-        } else if (pick === 'Open Settings') {
+          this.installCli();
+        } else if (pick === 'Retry') {
+          this.retryCli();
+        } else if (pick === 'Set Path…') {
           void vscode.commands.executeCommand('workbench.action.openSettings', 'codexTabs.codexPath');
         } else if (pick === 'Show Log') {
           this.output.show();
         }
       });
+  }
+
+  /** Codex works for us, but `codex` typed in a terminal will not: say so once. */
+  private notePath(loc: CodexLocation): void {
+    this.log(`[app-server] using ${loc.command} (its folder is not on PATH)`);
+    if (this.pathNoticeShown || this.ctx.globalState.get('pathNoticeDismissed') === loc.dir) {
+      return;
+    }
+    this.pathNoticeShown = true;
+    const isWin = process.platform === 'win32';
+    const line = `export PATH="${loc.dir}:$PATH"`;
+    const copy = isWin ? 'Copy folder' : 'Copy PATH line';
+    void vscode.window
+      .showInformationMessage(
+        `CodexTabs found Codex in ${loc.dir} and will use it. That folder is not on your PATH, so "codex" will not work in a terminal until you add it` +
+          (isWin ? ' (Settings → System → Environment Variables).' : ` (add ${line} to ~/.bashrc or ~/.zshrc).`),
+        copy,
+        "Don't show again",
+      )
+      .then(async (pick) => {
+        if (pick === copy) {
+          await vscode.env.clipboard.writeText(isWin ? loc.dir! : line);
+        } else if (pick) {
+          await this.ctx.globalState.update('pathNoticeDismissed', loc.dir);
+        }
+      });
+  }
+
+  /** Install the Codex CLI in a terminal and pick it up as soon as npm finishes. */
+  installCli(): void {
+    const t = vscode.window.createTerminal({ name: 'Install Codex CLI' });
+    t.show();
+    t.sendText('npm install -g @openai/codex@latest');
+    const onEnd = (vscode.window as any).onDidEndTerminalShellExecution as vscode.Event<any> | undefined;
+    let handled = false;
+    const sub = onEnd?.((e: any) => {
+      if (e.terminal !== t || !/codex/.test(e.execution?.commandLine?.value ?? '')) {
+        return;
+      }
+      handled = true;
+      sub?.dispose();
+      if (e.exitCode === 0) {
+        void vscode.window.showInformationMessage('Codex CLI installed.');
+        this.retryCli();
+      } else {
+        void vscode.window.showErrorMessage(`npm install failed (exit ${e.exitCode}). See the "Install Codex CLI" terminal.`, 'Retry').then((p) => p && this.installCli());
+      }
+    });
+    // Without shell integration we cannot see when npm finishes: let the user tell us.
+    setTimeout(() => {
+      if (!handled) {
+        void vscode.window.showInformationMessage('When the installation in the terminal finishes, click Retry.', 'Retry').then((p) => {
+          if (p) {
+            sub?.dispose();
+            this.retryCli();
+          }
+        });
+      }
+    }, onEnd ? 120_000 : 3_000);
+  }
+
+  /** Start over: find Codex again and refresh every open tab. */
+  retryCli(): void {
+    this.restartServer();
+    this.server
+      .start()
+      .then(() => {
+        for (const sess of this.sessions) {
+          sess.reinit();
+        }
+        this.historyEmitter.fire();
+      })
+      .catch(() => undefined);
   }
 
   // ----------------------------------------------------------------- routing
@@ -582,12 +675,24 @@ export function activate(ctx: vscode.ExtensionContext): void {
       await cfg().update('historyAllProjects', !cfg().get<boolean>('historyAllProjects', false), vscode.ConfigurationTarget.Global);
     }),
     vscode.commands.registerCommand('codexTabs.signIn', () => c.login('chatgpt')),
+    vscode.commands.registerCommand('codexTabs.installCli', () => c.installCli()),
     vscode.commands.registerCommand('codexTabs.showLog', () => output.show()),
-    vscode.commands.registerCommand('codexTabs.newTerminalSession', () => {
-      const cmd = cfg().get<string>('codexPath', 'codex').trim() || 'codex';
+    vscode.commands.registerCommand('codexTabs.newTerminalSession', async () => {
+      const loc = await resolveCodex(cfg().get<string>('codexPath', 'codex'));
+      if (!loc) {
+        const pick = await vscode.window.showErrorMessage('Codex CLI is not installed (or CodexTabs cannot find it).', 'Install Codex CLI', 'Set Path…');
+        if (pick === 'Install Codex CLI') {
+          c.installCli();
+        } else if (pick) {
+          void vscode.commands.executeCommand('workbench.action.openSettings', 'codexTabs.codexPath');
+        }
+        return;
+      }
+      const cmd = loc.command;
       const t = vscode.window.createTerminal({
         name: 'Codex CLI',
         cwd: workingDir(),
+        env: loc.dir ? { PATH: loc.dir + path.delimiter + (process.env.PATH ?? '') } : undefined,
         iconPath: vscode.Uri.joinPath(ctx.extensionUri, 'media', 'codex.svg'),
         location: { viewColumn: vscode.ViewColumn.Active, preserveFocus: false },
       });

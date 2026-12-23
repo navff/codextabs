@@ -23,7 +23,21 @@ The [Codex CLI](https://github.com/openai/codex) 0.180 or newer:
 npm install -g @openai/codex
 ```
 
+If Codex is missing, the chat tab shows an **Install with npm** button; CodexTabs picks the CLI up as soon as npm finishes, no reload needed.
+
 Sign in from the chat tab (ChatGPT account or API key) or run `codex login` once. CodexTabs talks to Codex through `codex app-server`, the same protocol the official IDE integration uses, so it shares your login, `~/.codex/config.toml`, MCP servers and session history with the CLI.
+
+### "Installed, but `codex` is not found"
+
+`npm install -g` puts commands into npm's global folder (`npm prefix -g`, plus `/bin` on macOS and Linux). If Node was installed from a tarball, with nvm or Volta, that folder is often not on `PATH`, so typing `codex` in a terminal fails.
+
+CodexTabs does not depend on `PATH`: it also looks in npm's global folder, nvm, Volta, `~/.local/opt/node-*/bin`, `/usr/local/bin`, `/opt/homebrew/bin` and `%APPDATA%\npm`, and uses what it finds. It tells you once which folder to add to `PATH` so the CLI works in a terminal too, for example:
+
+```bash
+echo 'export PATH="$(npm prefix -g)/bin:$PATH"' >> ~/.bashrc && source ~/.bashrc
+```
+
+If Codex lives somewhere else, set `codexTabs.codexPath` to the full path of the executable.
 
 ## Permission modes
 
@@ -45,13 +59,14 @@ Sign in from the chat tab (ChatGPT account or API key) or run `codex login` once
 | `CodexTabs: Rename Session` / `Close Session` | Manage a tab |
 | `CodexTabs: New Codex Session in Terminal (TUI)` | Classic terminal UI in a tab |
 | `CodexTabs: Sign In to Codex` | Sign in with ChatGPT |
+| `CodexTabs: Install Codex CLI` | Run `npm install -g @openai/codex` and pick it up |
 | `CodexTabs: Show Log` | Codex app-server log |
 
 ## Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `codexTabs.codexPath` | `codex` | Command that starts the Codex CLI |
+| `codexTabs.codexPath` | `codex` | Command or full path of the Codex CLI. With the default, CodexTabs also searches npm's global folder and other common install locations |
 | `codexTabs.defaultMode` | `default` | Permission mode for new tabs |
 | `codexTabs.openBeside` | `false` | Open new tabs in a split |
 | `codexTabs.historyLimit` | `30` | How many past conversations to list |

@@ -1113,6 +1113,28 @@
     messagesEl.prepend(b);
   }
 
+  // ------------------------------------------------------------------ Codex CLI banner
+
+  function renderCli(missing, message) {
+    const old = messagesEl.querySelector('.cli-banner');
+    if (old) old.remove();
+    if (missing === null) return;
+    clearEmpty();
+    const b = el('div', 'banner cli-banner');
+    b.appendChild(el('h3', '', missing ? 'Codex CLI is not installed' : 'Codex could not start'));
+    b.appendChild(
+      el('p', '', missing
+        ? 'CodexTabs runs the Codex CLI on your machine. Install it once with npm, then click Retry. If it is installed in an unusual place, set its path in Settings.'
+        : message || 'See the CodexTabs log for details.'),
+    );
+    const row = el('div', 'btn-row');
+    if (missing) row.appendChild(button('Install with npm', 'primary', () => post({ type: 'installCli' })));
+    row.appendChild(button('Retry', missing ? '' : 'primary', () => post({ type: 'retryCli' })));
+    row.appendChild(button('Set path…', '', () => post({ type: 'openSettings' })));
+    b.appendChild(row);
+    messagesEl.prepend(b);
+  }
+
   // ------------------------------------------------------------------ host messages
 
   window.addEventListener('message', (e) => {
@@ -1125,7 +1147,8 @@
         vscode.setState({ threadId: m.threadId, cwd: m.cwd });
         fillModels(m.models, m.model, m.effort);
         modeSel.value = m.mode || 'default';
-        if (!m.threadId) showEmpty();
+        if (m.cliOk !== false) renderCli(null);
+        if (!m.threadId && m.cliOk !== false) showEmpty();
         renderAuth();
         input.focus();
         break;
@@ -1164,6 +1187,10 @@
       case 'auth':
         state.auth = m.auth;
         renderAuth();
+        break;
+      case 'cli':
+        renderCli(!!m.missing, m.message);
+        setBusy(false);
         break;
       case 'images':
         state.attachments.push(...(m.images || []));

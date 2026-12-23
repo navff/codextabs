@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 — 2026-12-23
+
+- Finds the Codex CLI even when npm's global folder is not on `PATH` (Node tarballs, nvm, Volta, `%APPDATA%\npm`, …) and says once which folder to add to `PATH`.
+- Chat tabs show a "Codex CLI is not installed" banner with Install, Retry and Set path buttons instead of failing silently.
+- After "Install with npm", CodexTabs detects when npm finishes and reconnects every open tab without a reload.
+- New command "CodexTabs: Install Codex CLI".
+
 ## 0.2.0 — 2026-12-23
 
 - New chat interface instead of a terminal: Markdown answers, a timeline of commands, file edits with diffs, plans and web searches, inline approval cards, and an input box with image paste, model, reasoning effort and permission mode pickers.

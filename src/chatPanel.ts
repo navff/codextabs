@@ -32,6 +32,8 @@ export interface ChatHost {
   bind(threadId: string, session: ChatSession): void;
   changed(): void;
   newSession(): void;
+  installCli(): void;
+  retryCli(): void;
   log(line: string): void;
 }
 
@@ -120,6 +122,11 @@ export class ChatSession implements vscode.Disposable {
 
   private showError(e: unknown): void {
     const message = e instanceof Error ? e.message : String(e);
+    if (e instanceof Error && e.name === 'CliMissingError') {
+      this.postCli({ missing: true, message });
+      this.setBusy(false);
+      return;
+    }
     this.host.log(`[chat ${this.threadId ?? 'new'}] ${message}`);
     this.post({ type: 'error', message });
     this.setBusy(false);
@@ -170,6 +177,15 @@ export class ChatSession implements vscode.Disposable {
         return;
       case 'pickImages':
         return this.pickImages();
+      case 'installCli':
+        this.host.installCli();
+        return;
+      case 'retryCli':
+        this.host.retryCli();
+        return;
+      case 'openSettings':
+        await vscode.commands.executeCommand('workbench.action.openSettings', 'codexTabs.codexPath');
+        return;
     }
   }
 
@@ -177,12 +193,19 @@ export class ChatSession implements vscode.Disposable {
     this.ready = true;
     const queued = this.queue;
     this.queue = [];
-    const [models, auth] = await Promise.all([this.host.models().catch(() => []), this.host.auth().catch(() => ({ signedIn: true }))]);
+    let cliOk = true;
+    const models = await this.host.models().catch((e: Error) => {
+      cliOk = false;
+      this.postCli({ missing: e.name === 'CliMissingError', message: e.message });
+      return [] as ModelInfo[];
+    });
+    const auth = cliOk ? await this.host.auth().catch(() => ({ signedIn: true })) : { signedIn: true };
     void this.panel.webview.postMessage({
       type: 'init',
       threadId: this.threadId,
       cwd: this.cwd,
       models,
+      cliOk,
       mode: this.mode,
       model: this.model,
       effort: this.effort,
@@ -191,9 +214,21 @@ export class ChatSession implements vscode.Disposable {
     for (const q of queued) {
       void this.panel.webview.postMessage(q);
     }
-    if (this.threadId) {
+    if (this.threadId && cliOk) {
       await this.loadHistory();
     }
+  }
+
+  /** Re-send models, auth and history, e.g. after the Codex CLI was installed. */
+  reinit(): void {
+    if (this.ready) {
+      this.ready = false;
+      void this.onReady().catch((e) => this.showError(e));
+    }
+  }
+
+  postCli(state: { missing: boolean; message: string }): void {
+    this.post({ type: 'cli', ...state });
   }
 
   private async loadHistory(): Promise<void> {
