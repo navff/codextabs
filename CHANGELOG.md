@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.8 — 2026-12-24
+
+- New logo: a plain circle with a command prompt inside, without the second outer ring.
+- The button in the editor title bar that opens a new Codex tab is now a small round logo instead of "+".
+
 ## 0.2.7 — 2026-12-23
 
 - Attach any file, not only images: the "+" button picks any files, and you can paste or drag them in (Shift+drag from the Explorer). Images go to the model as images; other files are passed to Codex as paths it reads from disk. Files picked with "+" or dragged from the Explorer are not copied; pasted or dropped files are saved to a temporary folder.

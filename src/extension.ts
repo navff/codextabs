@@ -640,6 +640,7 @@ export function activate(ctx: vscode.ExtensionContext): void {
 
   ctx.subscriptions.push(
     vscode.commands.registerCommand('codexTabs.newSession', () => c.open({})),
+    vscode.commands.registerCommand('codexTabs.newSessionTab', () => c.open({})),
     vscode.commands.registerCommand('codexTabs.newSessionToSide', () => c.open({ beside: true })),
     vscode.commands.registerCommand('codexTabs.resumeLast', async () => {
       const [last] = await c.history();

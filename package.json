@@ -2,7 +2,7 @@
   "name": "codextabs",
   "displayName": "CodexTabs",
   "description": "Chat with OpenAI Codex in editor tabs: several parallel sessions, a clean chat UI with streaming answers, diffs and approvals, and a session manager with one-click resume.",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "publisher": "navff",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -68,6 +68,12 @@
         "title": "New Codex Session",
         "category": "CodexTabs",
         "icon": "$(add)"
+      },
+      {
+        "command": "codexTabs.newSessionTab",
+        "title": "New Codex Session",
+        "category": "CodexTabs",
+        "icon": "media/codex-tab.svg"
       },
       {
         "command": "codexTabs.newSessionToSide",
@@ -247,12 +253,16 @@
       ],
       "editor/title": [
         {
-          "command": "codexTabs.newSession",
+          "command": "codexTabs.newSessionTab",
           "when": "config.codexTabs.showEditorTitleButton",
           "group": "navigation@100"
         }
       ],
       "commandPalette": [
+        {
+          "command": "codexTabs.newSessionTab",
+          "when": "false"
+        },
         {
           "command": "codexTabs.focusSession",
           "when": "false"
